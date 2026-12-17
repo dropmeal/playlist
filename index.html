@@ -287,7 +287,7 @@ const REN={'소년 공부 + 고양이 잠':'Pencils Down, Not Yet'};
 const sortPls=()=>pls.sort((a,b)=>(a.order??a.created)-(b.order??b.created));
 const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','deny');try{au.disableRemotePlayback=true}catch(e){}
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-let compat=false;try{compat=localStorage.getItem('mp_compat')==='1'}catch(e){}
+let compat=false;try{localStorage.removeItem('mp_compat')}catch(e){}
 let actx=null;function ensureCompat(){if(!compat||actx)return;try{const C=window.AudioContext||window.webkitAudioContext;actx=new C();const s=actx.createMediaElementSource(au);s.connect(actx.destination);actx.resume&&actx.resume()}catch(e){actx=null}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&actx&&actx.state!=='running')try{actx.resume()}catch(e){}});au.hidden=true;document.body.append(au);
 
@@ -436,8 +436,7 @@ $('mOpen').onclick=openFP;$('fClose').onclick=closeFP;
  fi.addEventListener('touchend',()=>{if(y0===null)return;y0=null;fi.style.transition='transform .25s';fi.style.transform='';setTimeout(()=>fi.style.transition='',260);if(dy>110)closeFP()})}
 /* airplay */
 $('fAp').innerHTML=I.air+'AirPlay';
-$('fAp').onclick=()=>actions('AirPlay로 스피커·TV에서 듣기',[{label:compat?'✓ AirPlay 호환 모드 켜짐 (끄기)':'소리가 안 나면: AirPlay 호환 모드 켜기',cls:compat?'on':'',fn:()=>{compat=!compat;try{localStorage.setItem('mp_compat',compat?'1':'0')}catch(e){}
-  if(compat){ensureCompat();toast('호환 모드를 켰어요. 곡을 멈췄다 다시 재생해 주세요',3500)}else toast('호환 모드를 껐어요. 앱을 닫았다 다시 열면 적용돼요',3500)}},{label:'① 화면 오른쪽 위를 쓸어내려 제어 센터 열기',fn:()=>{},keep:true},{label:'② 음악 카드 오른쪽 위 AirPlay 아이콘 누르기',fn:()=>{},keep:true},{label:'③ 스피커나 TV 고르기 — 소리는 폰이 직접 보내요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
+$('fAp').onclick=()=>actions('AirPlay로 스피커·TV에서 듣기',[{label:'① 화면 오른쪽 위를 쓸어내려 제어 센터 열기',fn:()=>{},keep:true},{label:'② 음악 카드 오른쪽 위 AirPlay 아이콘 누르기',fn:()=>{},keep:true},{label:'③ 스피커나 TV 고르기 — 소리는 폰이 직접 보내요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
 au.addEventListener('webkitcurrentplaybacktargetiswirelesschanged',()=>$('fAp').classList.toggle('on',!!au.webkitCurrentPlaybackTargetIsWireless));
 /* TV mode */
 $('fTv').innerHTML=sv('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',1)+'TV 화면';
