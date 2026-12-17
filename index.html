@@ -432,10 +432,19 @@ function playNext(id){if(!curId){startQueue([id],0,false);return}queue.splice(qi
 function addQ(id){if(!curId){startQueue([id],0,false);return}queue.push(id);base.push(id);saveState();toast('대기열에 추가했어요')}
 
 /* import */
+let importing=false;
+let hinted=0;document.addEventListener('click',e=>{if(e.target.closest('label[for=fi]')&&!importing&&Date.now()-hinted>60000){hinted=Date.now();toast('곡을 고르고 「열기」를 누른 뒤, 아이클라우드에서 받는 동안 잠시 기다려 주세요',4000)}});
+function prog(n,tot,name){const t=$('toast');t.hidden=false;clearTimeout(tt);t.innerHTML=`<div>가져오는 중 ${n}/${tot}</div><small style="display:block;color:var(--sub);font-weight:400;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</small><div style="height:4px;border-radius:2px;background:var(--bg3);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(n/tot*100)}%;background:var(--acc)"></div></div>`}
+async function dedupe(){const seen=new Map();let n=0;for(const t of tracks.slice().sort((a,b)=>a.added-b.added)){const k=t.name+'|'+t.size;const keep=seen.get(k);if(!keep){seen.set(k,t);continue}
+  for(const p of pls)if(p.ids.includes(t.id)){p.ids=p.ids.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);await savePl(p)}
+  try{await del('tracks',t.id);await del('blobs',t.id)}catch(e){}tracks=tracks.filter(x=>x!==t);queue=queue.map(x=>x===t.id?keep.id:x);base=base.map(x=>x===t.id?keep.id:x);if(curId===t.id)curId=keep.id;n++}
+  return n}
+document.addEventListener('click',e=>{if(e.target.closest('label[for=fi]')&&importing){e.preventDefault();toast('지금 가져오는 중이에요. 끝난 뒤에 추가해 주세요')}},true);
 $('fi').addEventListener('change',async e=>{
   const files=[...e.target.files].filter(f=>!/\.(jpe?g|png|txt|json)$/i.test(f.name));e.target.value='';if(!files.length)return;
+  if(importing){toast('지금 가져오는 중이에요. 끝난 뒤에 추가해 주세요');return}importing=true;try{
   const target=view==='pl'?pls.find(x=>x.id===sel):null;let n=0,ok=0,skip=0;const touched=new Set();
-  for(const f of files){toast(`가져오는 중 ${++n}/${files.length}`,0);
+  for(const f of files){prog(++n,files.length,f.name);
     if(tracks.some(t=>t.name===f.name&&t.size===f.size)){skip++;continue}
     try{const buf=await f.arrayBuffer();const tg=readTags(buf),d=await dur(f),id=uid();let cover=null;
       if(tg.pic&&tg.pic.buf.byteLength>100){const key=tg.album?'a:'+tg.album+'|'+(tg.artist||''):'t:'+id;if(!covers[key]){await put('covers',{key,buf:tg.pic.buf,type:tg.pic.type});covers[key]=URL.createObjectURL(new Blob([tg.pic.buf],{type:tg.pic.type}))}cover=key}
@@ -447,8 +456,9 @@ $('fi').addEventListener('change',async e=>{
     catch(err){toast(`「${f.name}」 저장 실패 — 저장 공간이 부족할 수 있어요`,0);await sleep(1800)}}
   for(const p of touched){p.ids.sort((a,b)=>(byId(a)?.trackNo||0)-(byId(b)?.trackNo||0));await savePl(p)}
   if(target)await savePl(target);
-  toast(`${ok}곡 추가${skip?` · 이미 있는 ${skip}곡 건너뜀`:''}${touched.size?` · 앨범 플레이리스트 ${touched.size}개`:''}`,3200);refresh();showNow();
-  try{navigator.storage?.persist?.()}catch(e){}});
+  const dup=await dedupe();
+  toast(`${ok}곡 추가${skip?` · 이미 있는 ${skip}곡 건너뜀`:''}${touched.size?` · 앨범 ${touched.size}개 정리`:''}${dup?` · 중복 ${dup}곡 정리`:''}`,3500);refresh();showNow();
+  try{navigator.storage?.persist?.()}catch(e){}}finally{importing=false}});
 
 /* menus */
 async function newPl(){const v=await ask('새로운 플레이리스트',[{ph:'플레이리스트 이름'}],'생성');if(!v)return null;const p={id:uid(),name:v[0]||'새로운 플레이리스트',ids:[],created:Date.now()};pls.push(p);await savePl(p);refresh();return p}
@@ -498,7 +508,7 @@ $('mNx').innerHTML=I.next;$('fPr').innerHTML=I.prev;$('fNx').innerHTML=I.next;$(
   try{db=await openDB();tracks=await getAll('tracks');pls=(await getAll('pls')).sort((a,b)=>a.created-b.created);
     for(const c of await getAll('covers'))covers[c.key]=URL.createObjectURL(new Blob([c.buf],{type:c.type}));
     const ok=new Set(tracks.map(t=>t.id));pls.forEach(p=>p.ids=p.ids.filter(x=>ok.has(x)));
-    tracks.forEach(t=>{if(t.lossless===undefined)t.lossless=isLL(t.name||'');t.album=t.album||'';t.artist=t.artist||''})}
+    tracks.forEach(t=>{if(t.lossless===undefined)t.lossless=isLL(t.name||'');t.album=t.album||'';t.artist=t.artist||''});const dn=await dedupe();if(dn)setTimeout(()=>toast(`중복된 곡 ${dn}개를 정리했어요`,3000),600)}
   catch(e){toast('여기서는 곡을 저장할 수 없어요. Safari에서 열어 주세요.',6000)}
   try{const s=JSON.parse(localStorage.getItem('mp_state')||'null');if(s&&s.curId&&byId(s.curId)){queue=(s.queue||[]).filter(byId);base=(s.base||[]).filter(byId);curId=s.curId;qi=Math.max(0,queue.indexOf(curId));if(qi<0||!queue.length){queue=[curId];qi=0}setShuf(!!s.shuf);setRep(s.rep||0);pendingSeek=s.pos||0;
     const t=byId(curId);const p=t&&t.dur?pendingSeek/t.dur*100:0;$('fsk').value=Math.round(p*10);$('fsk').style.setProperty('--p',p+'%');$('ftc').textContent=fmt(pendingSeek);$('mPr').style.width=p+'%'}}catch(e){}
