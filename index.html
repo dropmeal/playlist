@@ -285,7 +285,11 @@ let albOrd=[];try{albOrd=JSON.parse(localStorage.getItem('mp_albord')||'[]')}cat
 const saveAlbOrd=()=>{try{localStorage.setItem('mp_albord',JSON.stringify(albOrd))}catch(e){}};
 const REN={'소년 공부 + 고양이 잠':'Pencils Down, Not Yet'};
 const sortPls=()=>pls.sort((a,b)=>(a.order??a.created)-(b.order??b.created));
-const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','deny');try{au.disableRemotePlayback=true}catch(e){}au.hidden=true;document.body.append(au);
+const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','deny');try{au.disableRemotePlayback=true}catch(e){}
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+let compat=false;try{compat=localStorage.getItem('mp_compat')==='1'}catch(e){}
+let actx=null;function ensureCompat(){if(!compat||actx)return;try{const C=window.AudioContext||window.webkitAudioContext;actx=new C();const s=actx.createMediaElementSource(au);s.connect(actx.destination);actx.resume&&actx.resume()}catch(e){actx=null}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&actx&&actx.state!=='running')try{actx.resume()}catch(e){}});au.hidden=true;document.body.append(au);
 
 /* storage */
 function openDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open('myplaylist',2);r.onupgradeneeded=()=>{const d=r.result,n=d.objectStoreNames;if(!n.contains('tracks'))d.createObjectStore('tracks',{keyPath:'id'});if(!n.contains('blobs'))d.createObjectStore('blobs');if(!n.contains('pls'))d.createObjectStore('pls',{keyPath:'id'});if(!n.contains('covers'))d.createObjectStore('covers',{keyPath:'key'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
@@ -373,7 +377,7 @@ async function storageNote(){try{const e=await navigator.storage.estimate();cons
 
 /* playback */
 function silentUrl(){const n=800,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
-let unlocked=false;function unlock(){if(unlocked)return;unlocked=true;if(loadedId)return;try{au.src=silentUrl();const p=au.play();p&&p.catch(()=>{})}catch(e){}}
+let unlocked=false;function unlock(){ensureCompat();if(actx&&actx.state!=='running')try{actx.resume()}catch(e){}if(unlocked)return;unlocked=true;if(loadedId)return;try{au.src=silentUrl();const p=au.play();p&&p.catch(()=>{})}catch(e){}}
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 function setShuf(on){shuf=on;$('fSh').classList.toggle('on',on);$('fSh').setAttribute('aria-pressed',on)}
 function addRecent(ctx){if(!ctx)return;recents=[ctx,...recents.filter(r=>!(r.type===ctx.type&&r.id===ctx.id))].slice(0,12);try{localStorage.setItem('mp_recents',JSON.stringify(recents))}catch(e){}}
@@ -386,7 +390,7 @@ async function playCur(seek){const id=queue[qi];if(!id)return;let rec;try{rec=aw
 function next(auto){if(!queue.length)return;if(auto&&rep===2){au.currentTime=0;au.play().catch(()=>{});return}
   if(qi<queue.length-1){qi++;playCur()}else if(rep===1){if(shuf)queue=shuffle(base);qi=0;playCur()}else if(auto){au.currentTime=0;au.pause();showNow()}}
 function prev(){if(!queue.length)return;if(au.currentTime>3||qi===0){au.currentTime=0;return}qi--;playCur()}
-function togglePlay(){if(!curId){if(tracks.length){unlock();startQueue(tracks.map(t=>t.id),-1,true)}else toast('먼저 음악 파일을 추가하세요');return}
+function togglePlay(){ensureCompat();if(actx&&actx.state!=='running')try{actx.resume()}catch(e){}if(!curId){if(tracks.length){unlock();startQueue(tracks.map(t=>t.id),-1,true)}else toast('먼저 음악 파일을 추가하세요');return}
   if(loadedId!==curId){unlock();const s=pendingSeek;pendingSeek=0;playCur(s);return}au.paused?au.play().catch(()=>{}):au.pause()}
 function showNow(){const t=byId(curId);$('mini').hidden=!t;if(!t){$('fT').textContent='재생 중인 곡 없음';$('fA').textContent='';return}
   const u=cu(t.cover);for(const el of [$('mArt'),$('fArt')]){el.style.backgroundImage=u?`url(${u})`:'';el.classList.toggle('ph',!u)}
@@ -432,7 +436,8 @@ $('mOpen').onclick=openFP;$('fClose').onclick=closeFP;
  fi.addEventListener('touchend',()=>{if(y0===null)return;y0=null;fi.style.transition='transform .25s';fi.style.transform='';setTimeout(()=>fi.style.transition='',260);if(dy>110)closeFP()})}
 /* airplay */
 $('fAp').innerHTML=I.air+'AirPlay';
-$('fAp').onclick=()=>actions('AirPlay로 스피커·TV에서 듣기',[{label:'① 화면 오른쪽 위를 쓸어내려 제어 센터 열기',fn:()=>{},keep:true},{label:'② 음악 카드 오른쪽 위 AirPlay 아이콘 누르기',fn:()=>{},keep:true},{label:'③ 스피커나 TV 고르기 — 소리는 폰이 직접 보내요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
+$('fAp').onclick=()=>actions('AirPlay로 스피커·TV에서 듣기',[{label:compat?'✓ AirPlay 호환 모드 켜짐 (끄기)':'소리가 안 나면: AirPlay 호환 모드 켜기',cls:compat?'on':'',fn:()=>{compat=!compat;try{localStorage.setItem('mp_compat',compat?'1':'0')}catch(e){}
+  if(compat){ensureCompat();toast('호환 모드를 켰어요. 곡을 멈췄다 다시 재생해 주세요',3500)}else toast('호환 모드를 껐어요. 앱을 닫았다 다시 열면 적용돼요',3500)}},{label:'① 화면 오른쪽 위를 쓸어내려 제어 센터 열기',fn:()=>{},keep:true},{label:'② 음악 카드 오른쪽 위 AirPlay 아이콘 누르기',fn:()=>{},keep:true},{label:'③ 스피커나 TV 고르기 — 소리는 폰이 직접 보내요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
 au.addEventListener('webkitcurrentplaybacktargetiswirelesschanged',()=>$('fAp').classList.toggle('on',!!au.webkitCurrentPlaybackTargetIsWireless));
 /* TV mode */
 $('fTv').innerHTML=sv('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',1)+'TV 화면';
