@@ -382,8 +382,13 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 function setShuf(on){shuf=on;$('fSh').classList.toggle('on',on);$('fSh').setAttribute('aria-pressed',on)}
 function addRecent(ctx){if(!ctx)return;recents=[ctx,...recents.filter(r=>!(r.type===ctx.type&&r.id===ctx.id))].slice(0,12);try{localStorage.setItem('mp_recents',JSON.stringify(recents))}catch(e){}}
 function startQueue(ids,i,sh,ctx){if(!ids.length)return;base=ids.slice();setShuf(sh);if(sh){let s=shuffle(base);if(i>=0){s=s.filter(x=>x!==base[i]);s.unshift(base[i])}queue=s;qi=0}else{queue=base.slice();qi=Math.max(i,0)}addRecent(ctx);playCur()}
-async function playCur(seek){const id=queue[qi];if(!id)return;let rec;try{rec=await getBlob(id)}catch(e){}if(!rec){toast('파일을 찾을 수 없어요');return}
-  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(new Blob([rec.buf],{type:rec.type}));curId=id;loadedId=id;au.src=curUrl;
+let noStream=false,curSrc='';
+const canStream=()=>!noStream&&!!(navigator.serviceWorker&&navigator.serviceWorker.controller)&&(location.protocol==='https:'||location.hostname==='localhost');
+async function playCur(seek){const id=queue[qi];if(!id)return;
+  if(curUrl){URL.revokeObjectURL(curUrl);curUrl=null}
+  if(canStream()){curId=id;loadedId=id;au.src='stream/'+encodeURIComponent(id)}
+  else{let rec;try{rec=await getBlob(id)}catch(e){}if(!rec){toast('파일을 찾을 수 없어요');return}curUrl=URL.createObjectURL(new Blob([rec.buf],{type:rec.type}));curId=id;loadedId=id;au.src=curUrl}
+  curSrc=au.src;
   if(seek>0)au.addEventListener('loadedmetadata',()=>{try{au.currentTime=seek}catch(e){}},{once:true});
   try{await au.play()}catch(e){if(e.name==='NotAllowedError')toast('재생 버튼을 한 번 눌러 주세요')}
   const t=byId(id);if(t){t.lastPlayed=Date.now();saveT(t)}showNow();saveState();refresh()}
@@ -403,8 +408,9 @@ function spin(on){if(!spinA)return;try{if(on){if(spinA.playState!=='running')spi
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;setPlayIcon();if(playingNow()&&spinA){try{spinA.pause();spinA.play()}catch(e){}}});
 addEventListener('pageshow',()=>setPlayIcon());
 function setPlayIcon(){const p=playingNow();spin(p);$('mPl').innerHTML=$('fPl').innerHTML=p?I.pause:I.play;$('mPl').setAttribute('aria-label',p?'일시정지':'재생');$('fPl').setAttribute('aria-label',p?'일시정지':'재생');$('fp').classList.toggle('playing',p);if(p){const d=au.duration||0;setArm(d?au.currentTime/d*100:0)}else setArm(-1);document.querySelectorAll('.row.cur').forEach(r=>r.classList.toggle('paused',!p))}
+au.addEventListener('error',()=>{if(!noStream&&curSrc.includes('/stream/')&&loadedId===curId){noStream=true;const t=au.currentTime||0;playCur(t)}});
 au.addEventListener('play',setPlayIcon);au.addEventListener('pause',()=>{setPlayIcon();saveState()});
-au.addEventListener('ended',()=>{if(!curId||loadedId!==curId||au.src!==curUrl)return;const t=byId(curId);if(t){t.plays=(t.plays||0)+1;saveT(t)}if(sleepEnd){doSleep();return}next(true)});
+au.addEventListener('ended',()=>{if(!curId||loadedId!==curId||au.src!==curSrc)return;const t=byId(curId);if(t){t.plays=(t.plays||0)+1;saveT(t)}if(sleepEnd){doSleep();return}next(true)});
 au.addEventListener('loadedmetadata',()=>{if(loadedId!==curId||!curId)return;$('ftd').textContent=fmt(au.duration);const t=byId(curId);if(t&&isFinite(au.duration)&&Math.abs((t.dur||0)-au.duration)>1){t.dur=au.duration;saveT(t)}});
 let lastSave=0;
 au.addEventListener('timeupdate',()=>{if(loadedId!==curId||!curId)return;const d=au.duration||0,c=au.currentTime,p=d?c/d*100:0;$('mPr').style.width=p+'%';if(!drag){$('ftc').textContent=fmt(c);$('fsk').value=Math.round(p*10);$('fsk').style.setProperty('--p',p+'%')}
