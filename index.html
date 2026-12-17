@@ -116,6 +116,7 @@ main{max-width:760px;margin:auto;padding:0 18px calc(170px + env(safe-area-inset
 <button data-v="songs"><svg class="st" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>노래</button>
 </nav>
 <input type="file" id="fi" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.aif,.aiff,.ogg,.opus,.alac">
+<input type="file" id="ci" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
 <div id="toast" class="toast" hidden role="status"></div>
 
 <style>
@@ -243,7 +244,7 @@ const get=(l,t)=>l.find(x=>x[0]===t);const moov=get(kids(0,u8.length),'moov');if
 let ms=meta[1];if(String.fromCharCode(u8[ms+4],u8[ms+5],u8[ms+6],u8[ms+7])!=='hdlr')ms+=4;const ilst=get(kids(ms,meta[2]),'ilst');if(!ilst)return o;const C='\u00a9';
 for(const [t,s,e] of kids(ilst[1],ilst[2])){const d=get(kids(s,e),'data');if(!d)continue;const ty=dv.getUint32(d[1])&0xffffff,ps=d[1]+8,pe=d[2],str=()=>new TextDecoder().decode(u8.subarray(ps,pe));
 if(t===C+'nam')o.title=str();else if(t===C+'ART')o.artist=str();else if(t==='aART'&&!o.artist)o.artist=str();else if(t===C+'alb')o.album=str();else if(t==='trkn'&&pe-ps>=4)o.track=dv.getUint16(ps+2);else if(t==='covr'&&!o.pic)o.pic={buf:u8.slice(ps,pe).buffer,type:ty===14?'image/png':'image/jpeg'}}return o}
-function readTags(buf){const u8=new Uint8Array(buf);let o={};try{if(u8[0]===73&&u8[1]===68&&u8[2]===51)o=_id3(u8);else if(u8[0]===102&&u8[1]===76&&u8[2]===97&&u8[3]===67)o=_flac(u8);else if(String.fromCharCode(u8[4],u8[5],u8[6],u8[7])==='ftyp')o=_mp4(u8)}catch(e){}return o}
+function readTags(buf){const u8=new Uint8Array(buf);let o={};try{if(u8[0]===73&&u8[1]===68&&u8[2]===51){o=_id3(u8);const e=10+((u8[6]<<21)|(u8[7]<<14)|(u8[8]<<7)|u8[9]);if(!o.title&&u8[e]===102&&u8[e+1]===76&&u8[e+2]===97&&u8[e+3]===67)o=_flac(u8.subarray(e))}else if(u8[0]===102&&u8[1]===76&&u8[2]===97&&u8[3]===67)o=_flac(u8);else if(String.fromCharCode(u8[4],u8[5],u8[6],u8[7])==='ftyp')o=_mp4(u8)}catch(e){}return o}
 
 {
 const $=i=>document.getElementById(i);
@@ -294,6 +295,7 @@ const savePl=p=>put('pls',p).catch(()=>toast('저장하지 못했어요'));
 const saveT=t=>put('tracks',t).catch(()=>{});
 const byId=id=>tracks.find(t=>t.id===id);
 const cu=k=>k&&covers[k]||'';
+const tc=t=>cu(t&&t.cover)?t.cover:(t&&t.album&&tracks.find(x=>x.album===t.album&&cu(x.cover))?.cover)||null;
 const by=t=>t.artist||'알 수 없는 아티스트';
 
 /* tags & duration */
@@ -344,7 +346,7 @@ function vAlbums(){const al=albums();const ed=al.length>1?`<button data-a="edit"
   return `<div class="lt"><h1>앨범</h1><div class="acts">${ed}${addBtn()}</div></div>`+(al.length?`<div class="grid">${al.map((a,i)=>`<button class="card" data-a="openal" data-al="${i}">${art(a.cover)}<b>${esc(a.name)}</b><small>${esc(a.artist||'')}</small></button>`).join('')}</div>`:(tracks.length?'<p class="empty">앨범 정보가 있는 곡이 없어요</p>':emptyHero()))}
 function vAlbum(){const al=albums(),a=al.find(x=>x.name===sel);if(!a){view='albums';return vAlbums()}
   shown=a.ids.slice();shownCtx={type:'album',id:a.name};const list=a.ids.map(byId);
-  return `<button class="back" data-a="back">${I.back}앨범</button><div class="hdr">${art(a.cover)}<h2>${esc(a.name)}</h2><p class="by">${esc(a.artist||'')}</p><p class="mt">${a.ll?`<span class="ll">무손실</span>`:''}<span>${list.length}곡 · ${fmtL(sumDur(a.ids))}</span></p></div><div class="pill"><button data-a="all">${I.play}재생</button><button data-a="allsh">${I.shuf}셔플</button></div><ul class="list">${list.map((t,i)=>trow(t,i,'album')).join('')}</ul><p class="foot">${list.length}곡, ${fmtL(sumDur(a.ids))}</p>`}
+  return `<div style="display:flex;justify-content:space-between;align-items:center"><button class="back" data-a="back">${I.back}앨범</button><button data-a="almenu" style="color:var(--acc)" aria-label="앨범 메뉴">${I.more}</button></div><div class="hdr">${art(a.cover)}<h2>${esc(a.name)}</h2><p class="by">${esc(a.artist||'')}</p><p class="mt">${a.ll?`<span class="ll">무손실</span>`:''}<span>${list.length}곡 · ${fmtL(sumDur(a.ids))}</span></p></div><div class="pill"><button data-a="all">${I.play}재생</button><button data-a="allsh">${I.shuf}셔플</button></div><ul class="list">${list.map((t,i)=>trow(t,i,'album')).join('')}</ul><p class="foot">${list.length}곡, ${fmtL(sumDur(a.ids))}</p>`}
 function vPls(){sortPls();const ed=pls.length>1?`<button data-a="edit" style="color:var(--acc);min-width:0;padding:0 6px">${editMode?'완료':'편집'}</button>`:'';
   if(editMode&&pls.length)return `<div class="lt"><h1>플레이리스트</h1><div class="acts">${ed}</div></div><p class="foot" style="margin:4px 0 8px">화살표로 순서를 바꾸세요</p><ul class="list">${pls.map((p,i)=>`<li class="row"><span class="t" style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px">${plArt(p,'th')}<span class="tx"><b>${esc(p.name)}</b><small>${p.ids.length}곡</small></span></span><button class="ic" data-a="plup" data-id="${esc(p.id)}" aria-label="위로"${i?'':' disabled'}>${I.up}</button><button class="ic" data-a="pldn" data-id="${esc(p.id)}" aria-label="아래로"${i<pls.length-1?'':' disabled'}>${I.dn}</button></li>`).join('')}</ul>`;
   return `<div class="lt"><h1>플레이리스트</h1><div class="acts">${ed}${addBtn()}</div></div><ul class="list"><li class="row"><button class="t" data-a="newpl"><span class="th art" style="display:flex;align-items:center;justify-content:center;color:var(--acc)">${I.plus}</span><span class="tx"><b style="color:var(--acc)">새로운 플레이리스트...</b></span></button></li>${pls.map(p=>`<li class="row"><button class="t" data-a="openpl" data-id="${esc(p.id)}">${plArt(p,'th')}<span class="tx"><b>${esc(p.name)}</b><small>${p.ids.length}곡 · ${fmtL(sumDur(p.ids))}</small></span></button><button class="ic" data-a="playpl" data-id="${esc(p.id)}" aria-label="재생">${I.play}</button></li>`).join('')}</ul>`+(tracks.length?'':emptyHero())}
@@ -487,10 +489,35 @@ $('fi').addEventListener('change',async e=>{
     catch(err){toast(`「${f.name}」 저장 실패 — 저장 공간이 부족할 수 있어요`,0);await sleep(1800)}}
   for(const p of touched){p.ids.sort((a,b)=>(byId(a)?.trackNo||0)-(byId(b)?.trackNo||0));await savePl(p)}
   if(target)await savePl(target);
-  const dup=await dedupe();
+  const dup=await dedupe();await fixMeta(tracks.filter(t=>!t.album||!t.cover||!covers[t.cover]).map(t=>t.id));
   toast(`${ok}곡 추가${skip?` · 이미 있는 ${skip}곡 건너뜀`:''}${up?` · ${up}곡 무손실로 교체`:''}${touched.size?` · 앨범 ${touched.size}개 정리`:''}${dup?` · 중복 ${dup}곡 정리`:''}`,3500);refresh();showNow();
   try{navigator.storage?.persist?.()}catch(e){}}finally{importing=false}});
 
+/* covers */
+let coverFor=null;
+$('ci').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!coverFor)return;
+  try{const buf=await f.arrayBuffer(),key='u:'+coverFor+'|'+Date.now(),type=f.type||'image/jpeg';await put('covers',{key,buf,type});covers[key]=URL.createObjectURL(new Blob([buf],{type}));
+    for(const t of tracks)if(t.album===coverFor){t.cover=key;await saveT(t)}refresh();showNow();toast('커버를 바꿨어요')}catch(err){toast('커버를 저장하지 못했어요')}coverFor=null});
+async function rescanCovers(ids,force){let n=0;for(const id of ids){const t=byId(id);if(!t||(t.cover&&covers[t.cover]&&!force))continue;
+  try{const rec=await getBlob(id);if(!rec)continue;const tg=readTags(rec.buf);if(!tg.pic||tg.pic.buf.byteLength<100)continue;
+    const key=(t.album?'a:'+t.album+'|'+(t.artist||''):'t:'+id)+(force?'|r':'');if(!covers[key]){await put('covers',{key,buf:tg.pic.buf,type:tg.pic.type});covers[key]=URL.createObjectURL(new Blob([tg.pic.buf],{type:tg.pic.type}))}
+    t.cover=key;await saveT(t);n++}catch(e){}}
+  if(n){refresh();showNow()}return n}
+/* catalog: fills title/album/cover by file name when the file's own tags can't be read */
+let CAT=null;const ck=s=>String(s||'').normalize('NFC').toLowerCase().replace(/[^0-9a-z가-힣]/g,'');
+async function applyCatalog(ids){if(!CAT){try{const r=await fetch('catalog.json',{cache:'no-cache'});if(!r.ok)return 0;CAT=await r.json()}catch(e){return 0}}
+  let n=0;const touched=new Set();
+  for(const id of ids){const t=byId(id);if(!t)continue;const stem=(t.name||'').replace(/\.[^.]+$/,'');
+    const e=CAT[ck(stem)]||CAT[ck(t.title)+'|'+ck(t.album)];if(!e)continue;let ch=false;
+    if(!t.album||ck(t.title)===ck(stem)){t.title=e.t;t.album=e.a;t.artist=e.r;t.trackNo=e.n;ch=true;
+      if(!pls.some(p=>p.ids.includes(id))){let p=pls.find(x=>x.auto===e.a);if(!p){p={id:uid(),name:e.a,ids:[],created:Date.now()+pls.length,auto:e.a};pls.push(p)}p.ids.push(id);touched.add(p)}}
+    if(!t.cover||!covers[t.cover]){const key='a:'+e.a+'|'+e.r;
+      if(!covers[key]){try{const r=await fetch(e.c);if(r.ok){const buf=await r.arrayBuffer();await put('covers',{key,buf,type:'image/jpeg'});covers[key]=URL.createObjectURL(new Blob([buf],{type:'image/jpeg'}))}}catch(err){}}
+      if(covers[key]){t.cover=key;ch=true}}
+    if(ch){await saveT(t);n++}}
+  for(const p of touched){p.ids.sort((a,b)=>(byId(a)?.trackNo||0)-(byId(b)?.trackNo||0));await savePl(p)}
+  if(n){await dedupe();refresh();showNow()}return n}
+async function fixMeta(ids){await rescanCovers(ids);const need=ids.filter(id=>{const t=byId(id);return t&&(!t.album||!t.cover||!covers[t.cover])});if(need.length)await applyCatalog(need)}
 /* menus */
 async function newPl(){const v=await ask('새로운 플레이리스트',[{ph:'플레이리스트 이름'}],'생성');if(!v)return null;const p={id:uid(),name:v[0]||'새로운 플레이리스트',ids:[],created:Date.now(),order:pls.length};pls.push(p);await savePl(p);refresh();return p}
 function addToPl(id){actions('플레이리스트에 추가',[{label:'+ 새로운 플레이리스트',fn:async()=>{const p=await newPl();if(p){p.ids.push(id);await savePl(p);refresh();toast(`「${p.name}」에 추가했어요`)}}},...pls.map(p=>({label:p.name+(p.ids.includes(id)?' ✓':''),fn:async()=>{p.ids.push(id);await savePl(p);refresh();toast(`「${p.name}」에 추가했어요`)}}))])}
@@ -530,6 +557,7 @@ $('view').addEventListener('click',async e=>{const b=e.target.closest('[data-a]'
     case 'dn':if(p&&i<p.ids.length-1){[p.ids[i+1],p.ids[i]]=[p.ids[i],p.ids[i+1]];await savePl(p);refresh()}break;
     case 'rm':if(p){p.ids.splice(i,1);await savePl(p);refresh()}break;
     case 'addsongs':if(p)pickSongs(p);break;
+    case 'almenu':{const al=albums().find(x=>x.name===sel);if(!al)break;actions(al.name,[{label:'커버 사진 바꾸기',fn:()=>{coverFor=al.name;$('ci').click()}},{label:'커버를 파일에서 다시 읽기',fn:async()=>{const n=await rescanCovers(al.ids,true);toast(n?'커버를 다시 읽었어요':'파일 안에 커버가 없어요. 「커버 사진 바꾸기」로 넣어 주세요',3500)}}]);break}
     case 'plup':case 'pldn':{sortPls();const k=pls.findIndex(x=>x.id===id),j=a==='plup'?k-1:k+1;if(k<0||j<0||j>=pls.length)break;[pls[k],pls[j]]=[pls[j],pls[k]];pls.forEach((x,i)=>x.order=i);for(const x of pls)await savePl(x);refresh();break}
     case 'alup':case 'aldn':{const al=albums().map(x=>x.name),k=+b.dataset.al,j=a==='alup'?k-1:k+1;if(j<0||j>=al.length)break;[al[k],al[j]]=[al[j],al[k]];albOrd=al;saveAlbOrd();refresh();break}
     case 'plmenu':if(p)plMenu(p);break;
@@ -551,6 +579,7 @@ $('mNx').innerHTML=I.next;$('fPr').innerHTML=I.prev;$('fNx').innerHTML=I.next;$(
   const h=window.claude?.hot,d=h?.data;if(d&&d.view){view=d.view;sel=d.sel;q=d.q||'';sortBy=d.sortBy||'title'}
   h?.snapshot?.(()=>({view,sel,q,sortBy}));
   render();showNow();setPlayIcon();
+  setTimeout(()=>fixMeta(tracks.filter(t=>!t.album||!t.cover||!covers[t.cover]).map(t=>t.id)),800);
 })();
 }
 </script>
