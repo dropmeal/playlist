@@ -382,7 +382,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 function setShuf(on){shuf=on;$('fSh').classList.toggle('on',on);$('fSh').setAttribute('aria-pressed',on)}
 function addRecent(ctx){if(!ctx)return;recents=[ctx,...recents.filter(r=>!(r.type===ctx.type&&r.id===ctx.id))].slice(0,12);try{localStorage.setItem('mp_recents',JSON.stringify(recents))}catch(e){}}
 function startQueue(ids,i,sh,ctx){if(!ids.length)return;base=ids.slice();setShuf(sh);if(sh){let s=shuffle(base);if(i>=0){s=s.filter(x=>x!==base[i]);s.unshift(base[i])}queue=s;qi=0}else{queue=base.slice();qi=Math.max(i,0)}addRecent(ctx);playCur()}
-let noStream=false,curSrc='';
+let noStream=true,curSrc='';
 const canStream=()=>!noStream&&!!(navigator.serviceWorker&&navigator.serviceWorker.controller)&&(location.protocol==='https:'||location.hostname==='localhost');
 async function playCur(seek){const id=queue[qi];if(!id)return;
   if(curUrl){URL.revokeObjectURL(curUrl);curUrl=null}
