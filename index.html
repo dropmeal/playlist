@@ -275,6 +275,9 @@ heart:sv('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.
 let db=null,tracks=[],pls=[],covers={},view='home',sel=null,editMode=false,q='',sortBy='title',shown=[],shownCtx=null,albCache=[];
 let queue=[],base=[],qi=-1,shuf=false,rep=0,curUrl=null,curId=null,loadedId=null,pendingSeek=0,drag=false;
 let recents=[];try{recents=JSON.parse(localStorage.getItem('mp_recents')||'[]')}catch(e){}
+let albOrd=[];try{albOrd=JSON.parse(localStorage.getItem('mp_albord')||'[]')}catch(e){}
+const saveAlbOrd=()=>{try{localStorage.setItem('mp_albord',JSON.stringify(albOrd))}catch(e){}};
+const sortPls=()=>pls.sort((a,b)=>(a.order??a.created)-(b.order??b.created));
 const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','allow');au.hidden=true;document.body.append(au);
 
 /* storage */
@@ -309,7 +312,7 @@ function plArt(p,cls=''){const ks=[];for(const id of p.ids){const k=byId(id)?.co
 
 /* albums */
 function albums(){const m=new Map();for(const t of tracks){if(!t.album)continue;let a=m.get(t.album);if(!a){a={name:t.album,artist:t.artist,cover:t.cover,ids:[],ll:true};m.set(t.album,a)}a.ids.push(t.id);if(!a.cover&&t.cover)a.cover=t.cover;if(!t.lossless)a.ll=false}
-  const list=[...m.values()];list.forEach(a=>a.ids.sort((x,y)=>(byId(x).trackNo||0)-(byId(y).trackNo||0)));list.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));albCache=list;return list}
+  const list=[...m.values()];list.forEach(a=>a.ids.sort((x,y)=>(byId(x).trackNo||0)-(byId(y).trackNo||0)));list.sort((a,b)=>{const i=albOrd.indexOf(a.name),j=albOrd.indexOf(b.name);if(i>=0&&j>=0)return i-j;if(i>=0)return -1;if(j>=0)return 1;return a.name.localeCompare(b.name,'ko',{numeric:true})});albCache=list;return list}
 const sumDur=ids=>ids.reduce((s,id)=>s+(byId(id)?.dur||0),0);
 
 /* render */
@@ -321,7 +324,7 @@ function trow(t,i,mode){const cur=t.id===curId;
   return `<li class="row${cur?' cur':''}${cur&&!playingNow()?' paused':''}"><button class="t" data-a="play" data-i="${i}">${lead}<span class="tx"><b>${esc(t.title)}</b>${sub?`<small>${sub}</small>`:''}</span></button>${tail}</li>`}
 const addBtn=(lbl)=>`<label for="fi" class="${lbl?'':'ic'}" aria-label="음악 파일 추가" style="color:var(--acc);display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:center;cursor:pointer;gap:4px">${I.plus}${lbl||''}</label>`;
 function emptyHero(){return `<div class="hero"><svg class="disc" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#141010"/><circle cx="50" cy="50" r="40" fill="none" stroke="#2b2121" stroke-width="1"/><circle cx="50" cy="50" r="31" fill="none" stroke="#2b2121" stroke-width="1"/><circle cx="50" cy="50" r="22" fill="none" stroke="#2b2121" stroke-width="1"/><circle cx="50" cy="50" r="15" fill="#fc3c44"/><circle cx="50" cy="50" r="2" fill="#fff"/></svg><h2>음악을 추가해 보세요</h2><p>파일 → iCloud Drive → Warmlight →<br>「플리앱용 무손실 (FLAC)」 폴더에서<br>오른쪽 위 ⋯ → 선택 → 모두 선택 → 열기</p><label class="cta" for="fi">${I.plus} 음악 파일 추가</label></div>`}
-function vHome(){const al=albums();
+function vHome(){const al=albums();sortPls();
   let h=`<div class="lt"><h1>홈</h1><div class="acts">${addBtn()}</div></div>`;
   if(!tracks.length)return h+emptyHero();
   const rc=recents.map(r=>r.type==='album'?al.find(a=>a.name===r.id)&&{...r,a:al.find(a=>a.name===r.id)}:pls.find(p=>p.id===r.id)&&{...r,p:pls.find(p=>p.id===r.id)}).filter(Boolean).slice(0,10);
@@ -333,11 +336,15 @@ function vHome(){const al=albums();
   shown=list.map(t=>t.id);shownCtx=null;
   h+=`<div class="sec"><h2>${top.length>=3?'많이 들은 곡':'최근 추가한 곡'}</h2><button data-a="tab" data-v="songs">모두 보기</button></div><ul class="list">${list.map((t,i)=>trow(t,i,'songs')).join('')}</ul>`;
   return h}
-function vAlbums(){const al=albums();return `<div class="lt"><h1>앨범</h1><div class="acts">${addBtn()}</div></div>`+(al.length?`<div class="grid">${al.map((a,i)=>`<button class="card" data-a="openal" data-al="${i}">${art(a.cover)}<b>${esc(a.name)}</b><small>${esc(a.artist||'')}</small></button>`).join('')}</div>`:(tracks.length?'<p class="empty">앨범 정보가 있는 곡이 없어요</p>':emptyHero()))}
+function vAlbums(){const al=albums();const ed=al.length>1?`<button data-a="edit" style="color:var(--acc);min-width:0;padding:0 6px">${editMode?'완료':'편집'}</button>`:'';
+  if(editMode&&al.length)return `<div class="lt"><h1>앨범</h1><div class="acts">${ed}</div></div><p class="foot" style="margin:4px 0 8px">화살표로 순서를 바꾸세요</p><ul class="list">${al.map((a,i)=>`<li class="row"><span class="t" style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px">${art(a.cover,'th')}<span class="tx"><b>${esc(a.name)}</b><small>${a.ids.length}곡</small></span></span><button class="ic" data-a="alup" data-al="${i}" aria-label="위로"${i?'':' disabled'}>${I.up}</button><button class="ic" data-a="aldn" data-al="${i}" aria-label="아래로"${i<al.length-1?'':' disabled'}>${I.dn}</button></li>`).join('')}</ul>`;
+  return `<div class="lt"><h1>앨범</h1><div class="acts">${ed}${addBtn()}</div></div>`+(al.length?`<div class="grid">${al.map((a,i)=>`<button class="card" data-a="openal" data-al="${i}">${art(a.cover)}<b>${esc(a.name)}</b><small>${esc(a.artist||'')}</small></button>`).join('')}</div>`:(tracks.length?'<p class="empty">앨범 정보가 있는 곡이 없어요</p>':emptyHero()))}
 function vAlbum(){const al=albums(),a=al.find(x=>x.name===sel);if(!a){view='albums';return vAlbums()}
   shown=a.ids.slice();shownCtx={type:'album',id:a.name};const list=a.ids.map(byId);
   return `<button class="back" data-a="back">${I.back}앨범</button><div class="hdr">${art(a.cover)}<h2>${esc(a.name)}</h2><p class="by">${esc(a.artist||'')}</p><p class="mt">${a.ll?`<span class="ll">무손실</span>`:''}<span>${list.length}곡 · ${fmtL(sumDur(a.ids))}</span></p></div><div class="pill"><button data-a="all">${I.play}재생</button><button data-a="allsh">${I.shuf}셔플</button></div><ul class="list">${list.map((t,i)=>trow(t,i,'album')).join('')}</ul><p class="foot">${list.length}곡, ${fmtL(sumDur(a.ids))}</p>`}
-function vPls(){return `<div class="lt"><h1>플레이리스트</h1><div class="acts">${addBtn()}</div></div><ul class="list"><li class="row"><button class="t" data-a="newpl"><span class="th art" style="display:flex;align-items:center;justify-content:center;color:var(--acc)">${I.plus}</span><span class="tx"><b style="color:var(--acc)">새로운 플레이리스트...</b></span></button></li>${pls.map(p=>`<li class="row"><button class="t" data-a="openpl" data-id="${esc(p.id)}">${plArt(p,'th')}<span class="tx"><b>${esc(p.name)}</b><small>${p.ids.length}곡 · ${fmtL(sumDur(p.ids))}</small></span></button><button class="ic" data-a="playpl" data-id="${esc(p.id)}" aria-label="재생">${I.play}</button></li>`).join('')}</ul>`+(tracks.length?'':emptyHero())}
+function vPls(){sortPls();const ed=pls.length>1?`<button data-a="edit" style="color:var(--acc);min-width:0;padding:0 6px">${editMode?'완료':'편집'}</button>`:'';
+  if(editMode&&pls.length)return `<div class="lt"><h1>플레이리스트</h1><div class="acts">${ed}</div></div><p class="foot" style="margin:4px 0 8px">화살표로 순서를 바꾸세요</p><ul class="list">${pls.map((p,i)=>`<li class="row"><span class="t" style="display:flex;align-items:center;gap:12px;flex:1;min-height:60px">${plArt(p,'th')}<span class="tx"><b>${esc(p.name)}</b><small>${p.ids.length}곡</small></span></span><button class="ic" data-a="plup" data-id="${esc(p.id)}" aria-label="위로"${i?'':' disabled'}>${I.up}</button><button class="ic" data-a="pldn" data-id="${esc(p.id)}" aria-label="아래로"${i<pls.length-1?'':' disabled'}>${I.dn}</button></li>`).join('')}</ul>`;
+  return `<div class="lt"><h1>플레이리스트</h1><div class="acts">${ed}${addBtn()}</div></div><ul class="list"><li class="row"><button class="t" data-a="newpl"><span class="th art" style="display:flex;align-items:center;justify-content:center;color:var(--acc)">${I.plus}</span><span class="tx"><b style="color:var(--acc)">새로운 플레이리스트...</b></span></button></li>${pls.map(p=>`<li class="row"><button class="t" data-a="openpl" data-id="${esc(p.id)}">${plArt(p,'th')}<span class="tx"><b>${esc(p.name)}</b><small>${p.ids.length}곡 · ${fmtL(sumDur(p.ids))}</small></span></button><button class="ic" data-a="playpl" data-id="${esc(p.id)}" aria-label="재생">${I.play}</button></li>`).join('')}</ul>`+(tracks.length?'':emptyHero())}
 function vPl(){const p=pls.find(x=>x.id===sel);if(!p){view='pls';return vPls()}
   p.ids=p.ids.filter(byId);shown=p.ids.slice();shownCtx={type:'pl',id:p.id};const list=p.ids.map(byId);
   return `<div style="display:flex;justify-content:space-between;align-items:center"><button class="back" data-a="back">${I.back}플레이리스트</button><button data-a="plmenu" style="color:var(--acc)" aria-label="플레이리스트 메뉴">${I.more}</button></div><div class="hdr">${plArt(p)}<h2>${esc(p.name)}</h2><p class="mt"><span>${list.length}곡 · ${fmtL(sumDur(p.ids))}</span></p></div><div class="pill"><button data-a="all"${list.length?'':' disabled'}>${I.play}재생</button><button data-a="allsh"${list.length?'':' disabled'}>${I.shuf}셔플</button></div><div class="tools"><button data-a="addsongs">${I.plus}곡 추가</button><label for="fi">${I.plus}파일 추가</label><button data-a="edit">${editMode?'완료':'편집'}</button></div><ul class="list">${list.map((t,i)=>trow(t,i,'pl')).join('')}</ul>`+(list.length?'':'<p class="empty">「곡 추가」로 보관함에서 고르거나<br>「파일 추가」로 새 파일을 넣으세요</p>')}
@@ -470,7 +477,7 @@ $('fi').addEventListener('change',async e=>{
   try{navigator.storage?.persist?.()}catch(e){}}finally{importing=false}});
 
 /* menus */
-async function newPl(){const v=await ask('새로운 플레이리스트',[{ph:'플레이리스트 이름'}],'생성');if(!v)return null;const p={id:uid(),name:v[0]||'새로운 플레이리스트',ids:[],created:Date.now()};pls.push(p);await savePl(p);refresh();return p}
+async function newPl(){const v=await ask('새로운 플레이리스트',[{ph:'플레이리스트 이름'}],'생성');if(!v)return null;const p={id:uid(),name:v[0]||'새로운 플레이리스트',ids:[],created:Date.now(),order:pls.length};pls.push(p);await savePl(p);refresh();return p}
 function addToPl(id){actions('플레이리스트에 추가',[{label:'+ 새로운 플레이리스트',fn:async()=>{const p=await newPl();if(p){p.ids.push(id);await savePl(p);refresh();toast(`「${p.name}」에 추가했어요`)}}},...pls.map(p=>({label:p.name+(p.ids.includes(id)?' ✓':''),fn:async()=>{p.ids.push(id);await savePl(p);refresh();toast(`「${p.name}」에 추가했어요`)}}))])}
 function trackMenu(id){const t=byId(id);if(!t)return;actions(`${t.title} · ${by(t)}`,[
   {label:'다음에 재생',fn:()=>playNext(id)},{label:'대기열 마지막에 추가',fn:()=>addQ(id)},{label:'플레이리스트에 추가...',fn:()=>addToPl(id)},
@@ -508,6 +515,8 @@ $('view').addEventListener('click',async e=>{const b=e.target.closest('[data-a]'
     case 'dn':if(p&&i<p.ids.length-1){[p.ids[i+1],p.ids[i]]=[p.ids[i],p.ids[i+1]];await savePl(p);refresh()}break;
     case 'rm':if(p){p.ids.splice(i,1);await savePl(p);refresh()}break;
     case 'addsongs':if(p)pickSongs(p);break;
+    case 'plup':case 'pldn':{sortPls();const k=pls.findIndex(x=>x.id===id),j=a==='plup'?k-1:k+1;if(k<0||j<0||j>=pls.length)break;[pls[k],pls[j]]=[pls[j],pls[k]];pls.forEach((x,i)=>x.order=i);for(const x of pls)await savePl(x);refresh();break}
+    case 'alup':case 'aldn':{const al=albums().map(x=>x.name),k=+b.dataset.al,j=a==='alup'?k-1:k+1;if(j<0||j>=al.length)break;[al[k],al[j]]=[al[j],al[k]];albOrd=al;saveAlbOrd();refresh();break}
     case 'plmenu':if(p)plMenu(p);break;
   }});
 
