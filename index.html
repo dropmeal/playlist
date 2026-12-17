@@ -269,6 +269,7 @@ let queue=[],base=[],qi=-1,shuf=false,rep=0,curUrl=null,curId=null,loadedId=null
 let recents=[];try{recents=JSON.parse(localStorage.getItem('mp_recents')||'[]')}catch(e){}
 let albOrd=[];try{albOrd=JSON.parse(localStorage.getItem('mp_albord')||'[]')}catch(e){}
 const saveAlbOrd=()=>{try{localStorage.setItem('mp_albord',JSON.stringify(albOrd))}catch(e){}};
+const REN={'소년 공부 + 고양이 잠':'Pencils Down, Not Yet'};
 const sortPls=()=>pls.sort((a,b)=>(a.order??a.created)-(b.order??b.created));
 const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','allow');au.hidden=true;document.body.append(au);
 
@@ -452,7 +453,7 @@ $('fi').addEventListener('change',async e=>{
   for(const f of files){prog(++n,files.length,f.name);
     if(tracks.some(t=>t.name===f.name&&t.size===f.size)){skip++;continue}
     try{const buf=await f.arrayBuffer();const tg=readTags(buf);
-      const ttl=tg.title||f.name.replace(/\.[^.]+$/,''),k=nk(ttl)+'|'+nk(tg.album)+'|'+nk(tg.artist),same=tg.album?tracks.find(t=>skey(t)===k):null;
+      if(REN[tg.album])tg.album=REN[tg.album];const ttl=tg.title||f.name.replace(/\.[^.]+$/,''),k=nk(ttl)+'|'+nk(tg.album)+'|'+nk(tg.artist),same=tg.album?tracks.find(t=>skey(t)===k):null;
       if(same){if(isLL(f.name)&&!same.lossless){const d0=await dur(f);await put('blobs',{buf,type:f.type||types[ext(f.name)]||'audio/mpeg'},same.id);Object.assign(same,{name:f.name,size:f.size,lossless:true,dur:d0||same.dur});await saveT(same);up++}else skip++;continue}
       const d=await dur(f),id=uid();let cover=null;
       if(tg.pic&&tg.pic.buf.byteLength>100){const key=tg.album?'a:'+tg.album+'|'+(tg.artist||''):'t:'+id;if(!covers[key]){await put('covers',{key,buf:tg.pic.buf,type:tg.pic.type});covers[key]=URL.createObjectURL(new Blob([tg.pic.buf],{type:tg.pic.type}))}cover=key}
@@ -518,7 +519,10 @@ $('mNx').innerHTML=I.next;$('fPr').innerHTML=I.prev;$('fNx').innerHTML=I.next;$(
   try{db=await openDB();tracks=await getAll('tracks');pls=(await getAll('pls')).sort((a,b)=>a.created-b.created);
     for(const c of await getAll('covers'))covers[c.key]=URL.createObjectURL(new Blob([c.buf],{type:c.type}));
     const ok=new Set(tracks.map(t=>t.id));pls.forEach(p=>p.ids=p.ids.filter(x=>ok.has(x)));
-    tracks.forEach(t=>{if(t.lossless===undefined)t.lossless=isLL(t.name||'');t.album=t.album||'';t.artist=t.artist||''});const dn=await dedupe();if(dn)setTimeout(()=>toast(`중복된 곡 ${dn}개를 정리했어요`,3000),600)}
+    tracks.forEach(t=>{if(t.lossless===undefined)t.lossless=isLL(t.name||'');t.album=t.album||'';t.artist=t.artist||''});for(const t of tracks)if(REN[t.album]){t.album=REN[t.album];saveT(t)}
+    for(const p of pls)if(REN[p.auto]){if(p.name===p.auto)p.name=REN[p.auto];p.auto=REN[p.auto];savePl(p)}
+    if(albOrd.some(a=>REN[a])){albOrd=albOrd.map(a=>REN[a]||a);saveAlbOrd()}
+    if(recents.some(r=>r.type==='album'&&REN[r.id])){recents=recents.map(r=>r.type==='album'&&REN[r.id]?{...r,id:REN[r.id]}:r);try{localStorage.setItem('mp_recents',JSON.stringify(recents))}catch(e){}}const dn=await dedupe();if(dn)setTimeout(()=>toast(`중복된 곡 ${dn}개를 정리했어요`,3000),600)}
   catch(e){toast('여기서는 곡을 저장할 수 없어요. Safari에서 열어 주세요.',6000)}
   try{const s=JSON.parse(localStorage.getItem('mp_state')||'null');if(s&&s.curId&&byId(s.curId)){queue=(s.queue||[]).filter(byId);base=(s.base||[]).filter(byId);curId=s.curId;qi=Math.max(0,queue.indexOf(curId));if(qi<0||!queue.length){queue=[curId];qi=0}setShuf(!!s.shuf);setRep(s.rep||0);pendingSeek=s.pos||0;
     const t=byId(curId);const p=t&&t.dur?pendingSeek/t.dur*100:0;$('fsk').value=Math.round(p*10);$('fsk').style.setProperty('--p',p+'%');$('ftc').textContent=fmt(pendingSeek);$('mPr').style.width=p+'%'}}catch(e){}
