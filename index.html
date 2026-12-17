@@ -159,6 +159,17 @@ main{max-width:760px;margin:auto;padding:0 18px calc(170px + env(safe-area-inset
 .low{display:flex;justify-content:space-around;margin-top:auto;padding-top:14px;color:#ffffffb3}
 .low button{flex-direction:column;gap:2px;font-size:11px;min-width:64px}
 .low .on{color:var(--acc)}
+.side{display:flex;flex-direction:column;flex:1;min-height:0}
+.tvbig{display:none}
+@media (orientation:landscape) and (max-height:700px),(orientation:landscape) and (min-width:1000px){
+.fpin{max-width:none;flex-direction:row;align-items:center;justify-content:center;gap:5vw;padding:calc(10px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left))}
+.grab{position:absolute;top:2px;left:50%;transform:translateX(-50%)}
+.stage{width:min(84vh,50vw);margin:0;flex:none}
+.side{flex:0 1 min(46vw,560px);justify-content:center;height:auto}
+.meta{margin-top:0}.meta h2{font-size:clamp(22px,4.2vh,40px);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.meta p{font-size:clamp(15px,2.8vh,24px)}
+.scrub{margin-top:3vh}.ctl{margin-top:2vh}.low{margin-top:2vh;padding-top:0}
+.tabs,.mini{display:none}
+}
 </style>
 <section class="fp" id="fp" aria-label="지금 재생 중" aria-hidden="true"><div class="fpbg" id="fpbg"></div><div class="fpin" id="fpin">
 <button class="grab" id="fClose" aria-label="닫기"></button>
@@ -174,10 +185,10 @@ main{max-width:760px;margin:auto;padding:0 18px calc(170px + env(safe-area-inset
 <path d="M84 16 L84 64 Q84 70 81 74" fill="none" stroke="url(#mt2)" stroke-width="1.6" stroke-linecap="round"/>
 <g transform="rotate(28 80.5 76)"><rect x="78" y="72.5" width="5" height="7.5" rx=".8" fill="#e8e8e8"/><rect x="78.8" y="79" width="3.4" height="2.2" rx=".4" fill="#fc3c44"/></g>
 <circle cx="84" cy="16" r="3.6" fill="url(#mt2)"/><circle cx="84" cy="16" r="1.3" fill="#555"/></g></svg></div><div class="big" id="fArt"></div></div>
-<div class="meta"><div><h2 id="fT">재생 중인 곡 없음</h2><p id="fA"></p></div><button class="circ" id="fMo" aria-label="더보기"></button></div>
+<div class="side"><div class="meta"><div><h2 id="fT">재생 중인 곡 없음</h2><p id="fA"></p></div><button class="circ" id="fMo" aria-label="더보기"></button></div>
 <div class="scrub"><input type="range" class="rng" id="fsk" min="0" max="1000" value="0" aria-label="재생 위치"><div class="times"><span id="ftc">0:00</span><span id="fQl"></span><span id="ftd">0:00</span></div></div>
 <div class="ctl"><button class="sm" id="fSh" aria-label="셔플"></button><button id="fPr" aria-label="이전 곡"></button><button class="pp" id="fPl" aria-label="재생"></button><button id="fNx" aria-label="다음 곡"></button><button class="sm" id="fRp" aria-label="반복"></button></div>
-<div class="low"><button id="fSl" aria-label="취침 타이머"></button><button id="fAp" aria-label="AirPlay"></button><button id="fQ" aria-label="재생 대기열"></button></div>
+<div class="low"><button id="fSl" aria-label="취침 타이머"></button><button id="fAp" aria-label="AirPlay"></button><button id="fTv" aria-label="TV 화면 안내"></button><button id="fQ" aria-label="재생 대기열"></button></div></div>
 </div></section>
 
 <style>
@@ -408,8 +419,8 @@ $('fSh').onclick=()=>{setShuf(!shuf);if(curId&&base.length){if(shuf){queue=[curI
 $('fRp').onclick=()=>{setRep((rep+1)%3);toast(['반복 끔','전체 반복','한 곡 반복'][rep],1100);saveState()};
 if('mediaSession' in navigator){const ms=navigator.mediaSession;[['play',()=>{loadedId===curId?au.play():togglePlay()}],['pause',()=>au.pause()],['previoustrack',prev],['nexttrack',()=>next(false)],['seekto',d=>{au.currentTime=d.seekTime}]].forEach(([a,f])=>{try{ms.setActionHandler(a,f)}catch(e){}})}
 /* full player */
-function openFP(){if(!curId)return;$('fp').classList.add('open');$('fp').setAttribute('aria-hidden','false');document.body.style.overflow='hidden'}
-function closeFP(){$('fp').classList.remove('open');$('fp').setAttribute('aria-hidden','true');document.body.style.overflow='';$('fpin').style.transform=''}
+function openFP(){if(!curId)return;$('fp').classList.add('open');$('fp').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';try{wake()}catch(e){}}
+function closeFP(){$('fp').classList.remove('open');$('fp').setAttribute('aria-hidden','true');document.body.style.overflow='';$('fpin').style.transform='';try{wake()}catch(e){}}
 $('mOpen').onclick=openFP;$('fClose').onclick=closeFP;
 {let y0=null,dy=0;const fi=$('fpin');fi.addEventListener('touchstart',e=>{if(e.target.closest('input'))return;y0=e.touches[0].clientY;dy=0},{passive:true});
  fi.addEventListener('touchmove',e=>{if(y0===null)return;dy=Math.max(0,e.touches[0].clientY-y0);fi.style.transform=`translateY(${dy}px)`},{passive:true});
@@ -418,6 +429,14 @@ $('mOpen').onclick=openFP;$('fClose').onclick=closeFP;
 $('fAp').innerHTML=I.air+'AirPlay';
 $('fAp').onclick=()=>{if(typeof au.webkitShowPlaybackTargetPicker!=='function'||loadedId!==curId){toast(loadedId===curId?'제어 센터의 AirPlay 아이콘을 눌러 주세요':'곡을 재생한 뒤 눌러 주세요',3000);return}try{au.webkitShowPlaybackTargetPicker()}catch(e){toast('제어 센터의 AirPlay 아이콘을 눌러 주세요',3000)}};
 au.addEventListener('webkitcurrentplaybacktargetiswirelesschanged',()=>$('fAp').classList.toggle('on',!!au.webkitCurrentPlaybackTargetIsWireless));
+/* TV mode */
+$('fTv').innerHTML=sv('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',1)+'TV 화면';
+$('fTv').onclick=()=>actions('TV·스탠바이미로 크게 보기',[{label:'① 아이폰 세로 화면 고정 끄기 (제어 센터)',fn:()=>{},keep:true},{label:'② 제어 센터 → 화면 미러링 → TV 선택',fn:()=>{},keep:true},{label:'③ 폰을 옆으로 눕히면 TV 화면으로 바뀌어요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
+const landQ=matchMedia('(orientation:landscape)');let wl=null;
+async function wake(){const want=landQ.matches&&$('fp').classList.contains('open')&&playingNow();try{if(want&&!wl&&navigator.wakeLock){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}else if(!want&&wl){await wl.release();wl=null}}catch(e){}}
+const onLand=()=>{if(landQ.matches&&curId&&!$('fp').classList.contains('open'))openFP();wake()};
+try{landQ.addEventListener('change',onLand)}catch(e){landQ.addListener&&landQ.addListener(onLand)}
+au.addEventListener('play',wake);au.addEventListener('pause',wake);document.addEventListener('visibilitychange',()=>{if(!document.hidden){wl=null;wake()}});
 /* sleep timer */
 let sleepAt=0,sleepEnd=false,sleepT;
 function doSleep(){au.pause();clearTimeout(sleepT);sleepAt=0;sleepEnd=false;updSleep();toast('취침 타이머로 재생을 멈췄어요',3000)}
