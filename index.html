@@ -432,24 +432,33 @@ function playNext(id){if(!curId){startQueue([id],0,false);return}queue.splice(qi
 function addQ(id){if(!curId){startQueue([id],0,false);return}queue.push(id);base.push(id);saveState();toast('대기열에 추가했어요')}
 
 /* import */
+const nk=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+const skey=t=>nk(t.title)+'|'+nk(t.album)+'|'+nk(t.artist);
 let importing=false;
 let hinted=0;document.addEventListener('click',e=>{if(e.target.closest('label[for=fi]')&&!importing&&Date.now()-hinted>60000){hinted=Date.now();toast('곡을 고르고 「열기」를 누른 뒤, 아이클라우드에서 받는 동안 잠시 기다려 주세요',4000)}});
 function prog(n,tot,name){const t=$('toast');t.hidden=false;clearTimeout(tt);t.innerHTML=`<div>가져오는 중 ${n}/${tot}</div><small style="display:block;color:var(--sub);font-weight:400;max-width:70vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</small><div style="height:4px;border-radius:2px;background:var(--bg3);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(n/tot*100)}%;background:var(--acc)"></div></div>`}
-async function dedupe(){const seen=new Map();let n=0;for(const t of tracks.slice().sort((a,b)=>a.added-b.added)){const k=t.name+'|'+t.size;const keep=seen.get(k);if(!keep){seen.set(k,t);continue}
-  for(const p of pls)if(p.ids.includes(t.id)){p.ids=p.ids.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);await savePl(p)}
-  try{await del('tracks',t.id);await del('blobs',t.id)}catch(e){}tracks=tracks.filter(x=>x!==t);queue=queue.map(x=>x===t.id?keep.id:x);base=base.map(x=>x===t.id?keep.id:x);if(curId===t.id)curId=keep.id;n++}
+async function dedupe(){let n=0;const groups=new Map();
+  for(const t of tracks){const k=t.album?skey(t):'f:'+t.name+'|'+t.size;(groups.get(k)||groups.set(k,[]).get(k)).push(t)}
+  for(const g of groups.values()){if(g.length<2)continue;g.sort((a,b)=>(b.lossless?1:0)-(a.lossless?1:0)||a.added-b.added);const keep=g[0];
+    for(const t of g.slice(1)){if(t.plays)keep.plays=(keep.plays||0)+t.plays;
+      for(const p of pls)if(p.ids.includes(t.id)){p.ids=p.ids.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);await savePl(p)}
+      try{await del('tracks',t.id);await del('blobs',t.id)}catch(e){}tracks=tracks.filter(x=>x!==t);queue=queue.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);base=base.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);if(curId===t.id){curId=keep.id;qi=Math.max(0,queue.indexOf(keep.id))}n++}
+    saveT(keep)}
   return n}
 document.addEventListener('click',e=>{if(e.target.closest('label[for=fi]')&&importing){e.preventDefault();toast('지금 가져오는 중이에요. 끝난 뒤에 추가해 주세요')}},true);
 $('fi').addEventListener('change',async e=>{
   const files=[...e.target.files].filter(f=>!/\.(jpe?g|png|txt|json)$/i.test(f.name));e.target.value='';if(!files.length)return;
   if(importing){toast('지금 가져오는 중이에요. 끝난 뒤에 추가해 주세요');return}importing=true;try{
-  const target=view==='pl'?pls.find(x=>x.id===sel):null;let n=0,ok=0,skip=0;const touched=new Set();
+  const target=view==='pl'?pls.find(x=>x.id===sel):null;let n=0,ok=0,skip=0,up=0;const touched=new Set();
   for(const f of files){prog(++n,files.length,f.name);
     if(tracks.some(t=>t.name===f.name&&t.size===f.size)){skip++;continue}
-    try{const buf=await f.arrayBuffer();const tg=readTags(buf),d=await dur(f),id=uid();let cover=null;
+    try{const buf=await f.arrayBuffer();const tg=readTags(buf);
+      const ttl=tg.title||f.name.replace(/\.[^.]+$/,''),k=nk(ttl)+'|'+nk(tg.album)+'|'+nk(tg.artist),same=tg.album?tracks.find(t=>skey(t)===k):null;
+      if(same){if(isLL(f.name)&&!same.lossless){const d0=await dur(f);await put('blobs',{buf,type:f.type||types[ext(f.name)]||'audio/mpeg'},same.id);Object.assign(same,{name:f.name,size:f.size,lossless:true,dur:d0||same.dur});await saveT(same);up++}else skip++;continue}
+      const d=await dur(f),id=uid();let cover=null;
       if(tg.pic&&tg.pic.buf.byteLength>100){const key=tg.album?'a:'+tg.album+'|'+(tg.artist||''):'t:'+id;if(!covers[key]){await put('covers',{key,buf:tg.pic.buf,type:tg.pic.type});covers[key]=URL.createObjectURL(new Blob([tg.pic.buf],{type:tg.pic.type}))}cover=key}
       await put('blobs',{buf,type:f.type||types[ext(f.name)]||'audio/mpeg'},id);
-      const t={id,name:f.name,title:tg.title||f.name.replace(/\.[^.]+$/,''),artist:tg.artist||'',album:tg.album||'',trackNo:tg.track||0,dur:d,size:f.size,added:Date.now()+n,cover,lossless:isLL(f.name),plays:0};
+      const t={id,name:f.name,title:ttl,artist:tg.artist||'',album:tg.album||'',trackNo:tg.track||0,dur:d,size:f.size,added:Date.now()+n,cover,lossless:isLL(f.name),plays:0};
       await put('tracks',t);tracks.push(t);ok++;
       if(target)target.ids.push(id);
       else if(t.album){let p=pls.find(x=>x.auto===t.album);if(!p){p={id:uid(),name:t.album,ids:[],created:Date.now()+pls.length,auto:t.album};pls.push(p)}p.ids.push(id);touched.add(p)}}
@@ -457,7 +466,7 @@ $('fi').addEventListener('change',async e=>{
   for(const p of touched){p.ids.sort((a,b)=>(byId(a)?.trackNo||0)-(byId(b)?.trackNo||0));await savePl(p)}
   if(target)await savePl(target);
   const dup=await dedupe();
-  toast(`${ok}곡 추가${skip?` · 이미 있는 ${skip}곡 건너뜀`:''}${touched.size?` · 앨범 ${touched.size}개 정리`:''}${dup?` · 중복 ${dup}곡 정리`:''}`,3500);refresh();showNow();
+  toast(`${ok}곡 추가${skip?` · 이미 있는 ${skip}곡 건너뜀`:''}${up?` · ${up}곡 무손실로 교체`:''}${touched.size?` · 앨범 ${touched.size}개 정리`:''}${dup?` · 중복 ${dup}곡 정리`:''}`,3500);refresh();showNow();
   try{navigator.storage?.persist?.()}catch(e){}}finally{importing=false}});
 
 /* menus */
