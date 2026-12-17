@@ -285,7 +285,7 @@ let albOrd=[];try{albOrd=JSON.parse(localStorage.getItem('mp_albord')||'[]')}cat
 const saveAlbOrd=()=>{try{localStorage.setItem('mp_albord',JSON.stringify(albOrd))}catch(e){}};
 const REN={'소년 공부 + 고양이 잠':'Pencils Down, Not Yet'};
 const sortPls=()=>pls.sort((a,b)=>(a.order??a.created)-(b.order??b.created));
-const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','allow');au.hidden=true;document.body.append(au);
+const au=new Audio();au.preload='auto';au.setAttribute('x-webkit-airplay','deny');try{au.disableRemotePlayback=true}catch(e){}au.hidden=true;document.body.append(au);
 
 /* storage */
 function openDB(){return new Promise((res,rej)=>{try{const r=indexedDB.open('myplaylist',2);r.onupgradeneeded=()=>{const d=r.result,n=d.objectStoreNames;if(!n.contains('tracks'))d.createObjectStore('tracks',{keyPath:'id'});if(!n.contains('blobs'))d.createObjectStore('blobs');if(!n.contains('pls'))d.createObjectStore('pls',{keyPath:'id'});if(!n.contains('covers'))d.createObjectStore('covers',{keyPath:'key'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
@@ -432,7 +432,7 @@ $('mOpen').onclick=openFP;$('fClose').onclick=closeFP;
  fi.addEventListener('touchend',()=>{if(y0===null)return;y0=null;fi.style.transition='transform .25s';fi.style.transform='';setTimeout(()=>fi.style.transition='',260);if(dy>110)closeFP()})}
 /* airplay */
 $('fAp').innerHTML=I.air+'AirPlay';
-$('fAp').onclick=()=>{if(typeof au.webkitShowPlaybackTargetPicker!=='function'||loadedId!==curId){toast(loadedId===curId?'제어 센터의 AirPlay 아이콘을 눌러 주세요':'곡을 재생한 뒤 눌러 주세요',3000);return}try{au.webkitShowPlaybackTargetPicker()}catch(e){toast('제어 센터의 AirPlay 아이콘을 눌러 주세요',3000)}};
+$('fAp').onclick=()=>actions('AirPlay로 스피커·TV에서 듣기',[{label:'① 화면 오른쪽 위를 쓸어내려 제어 센터 열기',fn:()=>{},keep:true},{label:'② 음악 카드 오른쪽 위 AirPlay 아이콘 누르기',fn:()=>{},keep:true},{label:'③ 스피커나 TV 고르기 — 소리는 폰이 직접 보내요',fn:()=>{},keep:true},{label:'알겠어요',fn:()=>{}}]);
 au.addEventListener('webkitcurrentplaybacktargetiswirelesschanged',()=>$('fAp').classList.toggle('on',!!au.webkitCurrentPlaybackTargetIsWireless));
 /* TV mode */
 $('fTv').innerHTML=sv('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',1)+'TV 화면';
